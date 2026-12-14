@@ -8,29 +8,27 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 1
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: Install dependencies and setup OpenSK
+      - name: Install dependencies (fast)
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi libssl-dev pkg-config libudev-dev
           pip install --upgrade pip
           pip install intelhex colorama tqdm cryptography hidapi
-          find . -name "Cargo.lock" -execdir cargo update -p serde_core -p serde_derive \; || true
-          if [ -f setup.sh ]; then
-            sed -i 's/cargo audit/echo "skip audit"/g' setup.sh
-            chmod +x setup.sh
-            ./setup.sh
-          fi
+          rustup target add thumbv7em-none-eabi
+          cargo install elf2tab --version 0.11.0 || cargo install elf2tab
 
       - name: Set Button to Pin 106 (P1_06) and LED to P0_15
         run: |
