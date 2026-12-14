@@ -41,9 +41,9 @@ jobs:
 
       - name: Build OpenSK UF2
         run: |
-          ls -la tools/
+          find . -maxdepth 3 -not -path '*/.*' -not -path './third_party*'
           export PYTHONPATH=.
-          SCRIPT=$(find tools/ -maxdepth 2 \( -name "*deploy*.py" -o -name "*build*.py" -o -name "*flash*.py" \) | head -n 1)
+          SCRIPT=$(find . -maxdepth 3 -not -path '*/.*' -not -path './third_party*' \( -name "*deploy*.py" -o -name "*build*.py" \) | head -n 1)
           echo "Found build script: $SCRIPT"
           uv run python "$SCRIPT" --board=nrf52840_mdk_usb_dongle --opensk --programmer=none --output-format=uf2
 
