@@ -1,0 +1,37 @@
+name: Build OpenSK for ProMicro nRF52840
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libssl-dev pkg-config
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Build OpenSK UF2
+        run: |
+          python3 deploy.py --board=nrf52840_mdk_usb_dongle --opensk --programmer=none --output-format=uf2
+
+      - name: Upload UF2 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opensk-promicro-106
+          path: "**/*.uf2"
