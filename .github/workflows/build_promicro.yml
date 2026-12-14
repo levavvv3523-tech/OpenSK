@@ -3,7 +3,7 @@ name: Build OpenSK for ProMicro nRF52840
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, develop ]
 
 jobs:
   build:
@@ -19,12 +19,19 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install dependencies
+      - name: Install dependencies and setup OpenSK
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-arm-none-eabi libssl-dev pkg-config
+          sudo apt-get install -y gcc-arm-none-eabi libssl-dev pkg-config libudev-dev
           pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install intelhex colorama tqdm cryptography hidapi
+          chmod +x setup.sh
+          ./setup.sh
+
+      - name: Set Button to Pin 106 (P1_06) and LED to P0_15
+        run: |
+          find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/Pin::P0_18/Pin::P1_06/g' {} +
+          find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/Pin::P0_22/Pin::P0_15/g' {} +
 
       - name: Build OpenSK UF2
         run: |
