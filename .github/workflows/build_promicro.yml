@@ -42,9 +42,10 @@ jobs:
       - name: Build OpenSK UF2
         run: |
           ls -la tools/
-          SCRIPT=$(find tools/ -maxdepth 2 -name "*.py" ! -name "__init__.py" | head -n 1)
-          echo "Running script: $SCRIPT"
-          uv run "$SCRIPT" --board=nrf52840_mdk_usb_dongle --opensk --programmer=none --output-format=uf2
+          export PYTHONPATH=.
+          SCRIPT=$(find tools/ -maxdepth 2 \( -name "*deploy*.py" -o -name "*build*.py" -o -name "*flash*.py" \) | head -n 1)
+          echo "Found build script: $SCRIPT"
+          uv run python "$SCRIPT" --board=nrf52840_mdk_usb_dongle --opensk --programmer=none --output-format=uf2
 
       - name: Upload UF2 artifact
         uses: actions/upload-artifact@v4
