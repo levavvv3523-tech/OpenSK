@@ -21,6 +21,11 @@ jobs:
         with:
           python-version: '3.10'
 
+      - name: Install prebuilt elf2tab
+        uses: taiki-e/install-action@v2
+        with:
+          tool: elf2tab
+
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -28,8 +33,6 @@ jobs:
           pip install --upgrade pip
           pip install uv intelhex colorama tqdm cryptography hidapi
           rustup target add thumbv7em-none-eabi
-          curl -L --proto '=https' --tlsv1.2 -sSf https://githubusercontent.com | bash
-          cargo binstall -y elf2tab
 
       - name: Set Button to Pin 106 (P1_06) and LED to P0_15
         run: |
