@@ -39,20 +39,27 @@ jobs:
           find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/Pin::P0_18/Pin::P1_06/g' {} +
           find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/Pin::P0_22/Pin::P0_15/g' {} +
 
-      - name: Show repo files and Build OpenSK UF2
+      - name: Build OpenSK UF2
         run: |
-          echo "=== FILES IN REPO ==="
-          find . -maxdepth 3 -not -path '*/.*' -not -path './third_party*'
-          echo "=== INSTALL DOCS ==="
-          cat docs/install.md || cat README.md
-          export PYTHONPATH=.
-          if [ -f "tools/deploy.py" ]; then
-            uv run python tools/deploy.py --board=nrf52840_mdk_usb_dongle --opensk --programmer=none --output-format=uf2
-          elif [ -f "deploy.py" ]; then
-            uv run python deploy.py --board=nrf52840_mdk_usb_dongle --opensk --programmer=none --output-format=uf2
-          else
-            uv run python -m tools.configure --help || true
-            exit 1
+          FLASH_SCRIPT=$(find . -maxdepth 3 -name "flash.sh" | head -n 1)
+          echo "=== FLASH.SH CONTENT ==="
+          cat "$FLASH_SCRIPT"
+          chmod +x "$FLASH_SCRIPT"
+          # Вимикаємо фізичне прошивання через програматор і генеруємо UF2
+          sed -i 's/probe-rs /echo "skip probe-rs" /g' "$FLASH_SCRIPT" || true
+          sed -i 's/nrfjprog /echo "skip nrfjprog" /g' "$FLASH_SCRIPT" || true
+          sed -i 's/pyocd /echo "skip pyocd" /g' "$FLASH_SCRIPT" || true
+          "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || "$FLASH_SCRIPT" nrf52840_dongle
+          find . -name "*.hex" -o -name "*.bin" -o -name "*.uf2"
+
+      - name: Convert HEX/BIN to UF2 (if needed)
+        run: |
+          if ! find . -name "*.uf2" | grep -q .; then
+            curl -sSfL https://githubusercontent.com -o uf2conv.py
+            HEX_FILE=$(find target/ -name "*.hex" | head -n 1)
+            if [ -n "$HEX_FILE" ]; then
+              python3 uf2conv.py "$HEX_FILE" -c -f 0xADA52840 -o opensk_promicro_106.uf2
+            fi
           fi
 
       - name: Upload UF2 artifact
