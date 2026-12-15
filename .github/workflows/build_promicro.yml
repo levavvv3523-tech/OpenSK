@@ -1,4 +1,4 @@
-name: Build OpenSK for ProMicro nRF52840
+name: Build OpenSK Dongle (Pin 106)
 
 on:
   workflow_dispatch:
@@ -34,37 +34,17 @@ jobs:
           pip install uv intelhex colorama tqdm cryptography hidapi
           rustup target add thumbv7em-none-eabi
 
-      - name: Set Button to Pin 106 (P1_06) and LED to P0_15
-        run: |
-          find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/Pin::P0_18/Pin::P1_06/g' {} +
-          find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/P0_18/P1_06/g' {} +
-          find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/P0_22/P0_15/g' {} +
-
-      - name: Build OpenSK UF2 variants
+      - name: Build OpenSK Dongle UF2 (Pin 106)
         run: |
           chmod +x flash.sh
-          ./flash.sh nrf52840_mdk || true
-          mkdir -p out_uf2
-          # 1. Оригінальний HEX з вбудованими адресами
-          python3 third_party/wasefire/.root/bin/uf2conv.py \
-            third_party/wasefire/target/wasefire/platform.hex \
-            -c -f 0xADA52840 -o out_uf2/opensk_106_hex.uf2
-          # 2. Варіант для завантажувача без SoftDevice (0x1000)
+          ./flash.sh nrf52840_dongle || true
           python3 third_party/wasefire/.root/bin/uf2conv.py \
             third_party/wasefire/target/wasefire/platform_a.bin \
-            -c -f 0xADA52840 -b 0x1000 -o out_uf2/opensk_106_0x1000.uf2
-          # 3. Варіант для SoftDevice S140 v6 (0x26000)
-          python3 third_party/wasefire/.root/bin/uf2conv.py \
-            third_party/wasefire/target/wasefire/platform_a.bin \
-            -c -f 0xADA52840 -b 0x26000 -o out_uf2/opensk_106_0x26000.uf2
-          # 4. Варіант для SoftDevice S140 v7 (0x27000)
-          python3 third_party/wasefire/.root/bin/uf2conv.py \
-            third_party/wasefire/target/wasefire/platform_a.bin \
-            -c -f 0xADA52840 -b 0x27000 -o out_uf2/opensk_106_0x27000.uf2
-          ls -lh out_uf2/
+            -c -f 0xADA52840 -b 0x27000 -o opensk_dongle_106_0x27000.uf2
+          ls -lh opensk_dongle_106_0x27000.uf2
 
-      - name: Upload UF2 artifacts
+      - name: Upload UF2 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: opensk-promicro-106-all
-          path: "out_uf2/*.uf2"
+          name: opensk-dongle-106
+          path: "opensk_dongle_106_0x27000.uf2"
