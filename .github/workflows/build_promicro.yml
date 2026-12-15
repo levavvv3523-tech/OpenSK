@@ -1,4 +1,4 @@
-name: Build OpenSK Dongle (Pin 106)
+name: Build OpenSK Dongle HEX (Pin 106)
 
 on:
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
           pip install uv intelhex colorama tqdm cryptography hidapi
           rustup target add thumbv7em-none-eabi
 
-      - name: Build OpenSK Dongle UF2 (Pin 106)
+      - name: Build OpenSK Dongle HEX-UF2 (Pin 106)
         run: |
           chmod +x flash.sh
           ./flash.sh nrf52840_dongle || true
@@ -45,21 +45,25 @@ jobs:
           ./flash.sh nrf52840_dongle
           python3 - << 'EOF'
           import struct
-          with open("third_party/wasefire/target/wasefire/platform_a.bin", "rb") as f:
-              data = f.read()
+          from intelhex import IntelHex
+
+          ih = IntelHex("third_party/wasefire/target/wasefire/platform.hex")
+          start_addr = ih.minaddr()
+          data = ih.tobinarray(start=start_addr).tobytes()
           blocks = (len(data) + 255) // 256
-          with open("opensk_dongle_106_0x27000.uf2", "wb") as out:
+          with open("opensk_dongle_106_hex.uf2", "wb") as out:
               for b in range(blocks):
                   chunk = data[b*256:(b+1)*256].ljust(256, b'\x00')
                   hdr = struct.pack("<IIIIIIII",
                       0x0A324655, 0x9E5D5157, 0x00002000,
-                      0x27000 + b*256, 256, b, blocks, 0xADA52840)
+                      start_addr + b*256, 256, b, blocks, 0xADA52840)
                   out.write(hdr + chunk.ljust(476, b'\x00') + struct.pack("<I", 0x0AB16F30))
+          print(f"Created opensk_dongle_106_hex.uf2 from HEX at 0x{start_addr:X}, size: {len(data)}")
           EOF
-          ls -lh opensk_dongle_106_0x27000.uf2
+          ls -lh opensk_dongle_106_hex.uf2
 
       - name: Upload UF2 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: opensk-dongle-106
-          path: "opensk_dongle_106_0x27000.uf2"
+          name: opensk-dongle-106-hex
+          path: "opensk_dongle_106_hex.uf2"
