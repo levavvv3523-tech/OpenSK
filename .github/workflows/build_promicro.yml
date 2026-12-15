@@ -44,13 +44,9 @@ jobs:
         run: |
           chmod +x flash.sh
           ./flash.sh nrf52840_mdk || true
-          UF2_FILE=$(find third_party/wasefire -name "*.uf2" | head -n 1)
-          echo "Found UF2: $UF2_FILE"
-          if [ -z "$UF2_FILE" ]; then
-            echo "UF2 file was not generated!"
-            exit 1
-          fi
-          cp "$UF2_FILE" opensk_promicro_106.uf2
+          python3 third_party/wasefire/.root/bin/uf2conv.py \
+            third_party/wasefire/target/wasefire/platform_a.bin \
+            -c -f 0xADA52840 -b 0x26000 -o opensk_promicro_106.uf2
           ls -lh opensk_promicro_106.uf2
 
       - name: Upload UF2 artifact
