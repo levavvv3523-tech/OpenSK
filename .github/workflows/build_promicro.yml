@@ -37,8 +37,18 @@ jobs:
       - name: Build OpenSK Dongle UF2 (Pin 106)
         run: |
           chmod +x flash.sh
+          # 1. Запускаємо збірку (зупиниться на пошуку USB)
           ./flash.sh nrf52840_dongle || true
-          python3 third_party/wasefire/.root/bin/uf2conv.py \
+          # 2. Підміняємо локальний nrfdfu заглушкою, щоб завершити генерацію platform_a.bin
+          WASEFIRE_BIN="third_party/wasefire/.root/bin"
+          mkdir -p "$WASEFIRE_BIN"
+          printf '#!/bin/sh\necho "Skip flashing: $@"\nexit 0\n' > "$WASEFIRE_BIN/nrfdfu"
+          chmod +x "$WASEFIRE_BIN/nrfdfu"
+          ./flash.sh nrf52840_dongle
+          # 3. Завантажуємо uf2conv.py та конвертуємо у UF2 (адреса 0x27000, пін 106)
+          curl -fLSso "$WASEFIRE_BIN/uf2conv.py" https://githubusercontent.com
+          curl -fLSso "$WASEFIRE_BIN/uf2families.json" https://githubusercontent.com
+          python3 "$WASEFIRE_BIN/uf2conv.py" \
             third_party/wasefire/target/wasefire/platform_a.bin \
             -c -f 0xADA52840 -b 0x27000 -o opensk_dongle_106_0x27000.uf2
           ls -lh opensk_dongle_106_0x27000.uf2
