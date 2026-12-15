@@ -37,20 +37,25 @@ jobs:
       - name: Build OpenSK Dongle UF2 (Pin 106)
         run: |
           chmod +x flash.sh
-          # 1. Запускаємо збірку (зупиниться на пошуку USB)
           ./flash.sh nrf52840_dongle || true
-          # 2. Підміняємо локальний nrfdfu заглушкою, щоб завершити генерацію platform_a.bin
           WASEFIRE_BIN="third_party/wasefire/.root/bin"
           mkdir -p "$WASEFIRE_BIN"
           printf '#!/bin/sh\necho "Skip flashing: $@"\nexit 0\n' > "$WASEFIRE_BIN/nrfdfu"
           chmod +x "$WASEFIRE_BIN/nrfdfu"
           ./flash.sh nrf52840_dongle
-          # 3. Завантажуємо uf2conv.py та конвертуємо у UF2 (адреса 0x27000, пін 106)
-          curl -fLSso "$WASEFIRE_BIN/uf2conv.py" https://githubusercontent.com
-          curl -fLSso "$WASEFIRE_BIN/uf2families.json" https://githubusercontent.com
-          python3 "$WASEFIRE_BIN/uf2conv.py" \
-            third_party/wasefire/target/wasefire/platform_a.bin \
-            -c -f 0xADA52840 -b 0x27000 -o opensk_dongle_106_0x27000.uf2
+          python3 - << 'EOF'
+          import struct
+          with open("third_party/wasefire/target/wasefire/platform_a.bin", "rb") as f:
+              data = f.read()
+          blocks = (len(data) + 255) // 256
+          with open("opensk_dongle_106_0x27000.uf2", "wb") as out:
+              for b in range(blocks):
+                  chunk = data[b*256:(b+1)*256].ljust(256, b'\x00')
+                  hdr = struct.pack("<IIIIIIII",
+                      0x0A324655, 0x9E5D5157, 0x00002000,
+                      0x27000 + b*256, 256, b, blocks, 0xADA52840)
+                  out.write(hdr + chunk.ljust(476, b'\x00') + struct.pack("<I", 0x0AB16F30))
+          EOF
           ls -lh opensk_dongle_106_0x27000.uf2
 
       - name: Upload UF2 artifact
