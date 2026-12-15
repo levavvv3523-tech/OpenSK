@@ -43,16 +43,17 @@ jobs:
         run: |
           FLASH_SCRIPT=$(find . -maxdepth 3 -name "flash.sh" | head -n 1)
           chmod +x "$FLASH_SCRIPT"
-          # Підміняємо nrfdfu та інші прошивальники заглушками, щоб збірка завершилася успішно
-          mkdir -p /tmp/fakebin
-          printf '#!/bin/sh\necho "Skip flashing: $@"\nexit 0\n' > /tmp/fakebin/nrfdfu
-          cp /tmp/fakebin/nrfdfu /tmp/fakebin/probe-rs
-          cp /tmp/fakebin/nrfdfu /tmp/fakebin/nrfjprog
-          chmod +x /tmp/fakebin/*
-          export PATH="/tmp/fakebin:$PATH"
-          "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || "$FLASH_SCRIPT" nrf52840_dongle
+          # Запускаємо збірку (вона скомпілює прошивку і зупиниться на пошуку USB)
+          "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || true
+          # Підміняємо локальний nrfdfu у wasefire на заглушку і повторюємо фіналізацію
+          WASEFIRE_BIN="third_party/wasefire/.root/bin"
+          if [ -d "$WASEFIRE_BIN" ]; then
+            printf '#!/bin/sh\necho "Skip flashing: $@"\nexit 0\n' > "$WASEFIRE_BIN/nrfdfu"
+            chmod +x "$WASEFIRE_BIN/nrfdfu"
+            "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || true
+          fi
           echo "=== BUILT FILES ==="
-          find . -maxdepth 5 \( -name "*.hex" -o -name "*.bin" -o -name "*.uf2" -o -name "*.elf" \)
+          find . -maxdepth 6 \( -name "*.hex" -o -name "*.bin" -o -name "*.uf2" \)
 
       - name: Convert to UF2
         run: |
