@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi libssl-dev pkg-config libudev-dev
           pip install --upgrade pip
-          pip install uv intelhex colorama tqdm cryptography hidapi
+          pip install intelhex colorama tqdm cryptography hidapi
           rustup target add thumbv7em-none-eabi
 
       - name: Set Button to Pin 106 (P1_06) and LED to P0_15
@@ -41,17 +41,18 @@ jobs:
 
       - name: Build OpenSK Firmware
         run: |
-          FLASH_SCRIPT=$(find . -maxdepth 3 -name "flash.sh" | head -n 1)
-          chmod +x "$FLASH_SCRIPT"
-          "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || true
+          chmod +x flash.sh
+          # 1. Запускаємо збірку для правильної цілі nrf52840_mdk (зупиниться на пошуку USB)
+          ./flash.sh nrf52840_mdk || true
+          # 2. Підміняємо локальний прошивальник nrfdfu заглушкою та завершуємо пакування
           WASEFIRE_BIN="third_party/wasefire/.root/bin"
           if [ -d "$WASEFIRE_BIN" ]; then
             printf '#!/bin/sh\necho "Skip flashing: $@"\nexit 0\n' > "$WASEFIRE_BIN/nrfdfu"
             chmod +x "$WASEFIRE_BIN/nrfdfu"
-            "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || true
+            ./flash.sh nrf52840_mdk
           fi
-          echo "=== ALL BUILT BINARIES ==="
-          find . -not -path '*/opentitan/*' -not -path '*/.*' \( -name "*.hex" -o -name "*.bin" -o -name "*.uf2" \) -exec ls -lh {} +
+          echo "=== BUILT TARGET BINARIES ==="
+          find third_party/wasefire/target -type f \( -name "*.bin" -o -name "*.hex" -o -name "*.elf" \) -exec ls -lh {} +
 
       - name: Convert to UF2
         run: |
@@ -74,8 +75,9 @@ jobs:
                           start_addr + b*256, 256, b, blocks, FAMILY_ID)
                       f.write(hdr + chunk.ljust(476, b'\x00') + struct.pack("<I", UF2_MAGIC_END))
 
-          files = [f for f in glob.glob("**/*.hex", recursive=True) + glob.glob("**/*.bin", recursive=True)
-                   if "opentitan" not in f and os.path.getsize(f) > 50000]
+          files = [f for f in glob.glob("third_party/wasefire/target/**/*.bin", recursive=True) +
+                              glob.glob("third_party/wasefire/target/**/*.hex", recursive=True)
+                   if os.path.getsize(f) > 50000 and "deps" not in f and "build" not in f]
           print("Candidate firmware files:", files)
           hex_files = [f for f in files if f.endswith(".hex")]
           bin_files = [f for f in files if f.endswith(".bin")]
@@ -94,7 +96,7 @@ jobs:
               print(f"Packing BIN {bin_files[0]} at 0x26000")
               bin_to_uf2(data, 0x26000, "opensk_promicro_106.uf2")
           else:
-              raise RuntimeError("No firmware binary > 50KB found")
+              raise RuntimeError("No firmware binary found in third_party/wasefire/target/")
           EOF
           ls -lh opensk_promicro_106.uf2
 
