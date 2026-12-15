@@ -31,7 +31,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi libssl-dev pkg-config libudev-dev
           pip install --upgrade pip
-          pip install uv intelhex colorama tqdm cryptography hidapi
+          pip install uv intelhex colorama tqdm cryptography hidapi uf2utils
           rustup target add thumbv7em-none-eabi
 
       - name: Set Button to Pin 106 (P1_06) and LED to P0_15
@@ -39,28 +39,35 @@ jobs:
           find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/Pin::P0_18/Pin::P1_06/g' {} +
           find . -type f \( -name "*.rs" -o -name "*.patch" \) -exec sed -i 's/Pin::P0_22/Pin::P0_15/g' {} +
 
-      - name: Build OpenSK UF2
+      - name: Build OpenSK Firmware
         run: |
           FLASH_SCRIPT=$(find . -maxdepth 3 -name "flash.sh" | head -n 1)
-          echo "=== FLASH.SH CONTENT ==="
-          cat "$FLASH_SCRIPT"
           chmod +x "$FLASH_SCRIPT"
-          # Вимикаємо фізичне прошивання через програматор і генеруємо UF2
-          sed -i 's/probe-rs /echo "skip probe-rs" /g' "$FLASH_SCRIPT" || true
-          sed -i 's/nrfjprog /echo "skip nrfjprog" /g' "$FLASH_SCRIPT" || true
-          sed -i 's/pyocd /echo "skip pyocd" /g' "$FLASH_SCRIPT" || true
+          # Підміняємо nrfdfu та інші прошивальники заглушками, щоб збірка завершилася успішно
+          mkdir -p /tmp/fakebin
+          printf '#!/bin/sh\necho "Skip flashing: $@"\nexit 0\n' > /tmp/fakebin/nrfdfu
+          cp /tmp/fakebin/nrfdfu /tmp/fakebin/probe-rs
+          cp /tmp/fakebin/nrfdfu /tmp/fakebin/nrfjprog
+          chmod +x /tmp/fakebin/*
+          export PATH="/tmp/fakebin:$PATH"
           "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || "$FLASH_SCRIPT" nrf52840_dongle
-          find . -name "*.hex" -o -name "*.bin" -o -name "*.uf2"
+          echo "=== BUILT FILES ==="
+          find . -maxdepth 5 \( -name "*.hex" -o -name "*.bin" -o -name "*.uf2" -o -name "*.elf" \)
 
-      - name: Convert HEX/BIN to UF2 (if needed)
+      - name: Convert to UF2
         run: |
           if ! find . -name "*.uf2" | grep -q .; then
-            curl -sSfL https://githubusercontent.com -o uf2conv.py
-            HEX_FILE=$(find target/ -name "*.hex" | head -n 1)
+            HEX_FILE=$(find . -name "*.hex" | head -n 1)
+            BIN_FILE=$(find . -name "*.bin" | head -n 1)
             if [ -n "$HEX_FILE" ]; then
-              python3 uf2conv.py "$HEX_FILE" -c -f 0xADA52840 -o opensk_promicro_106.uf2
+              echo "Converting HEX: $HEX_FILE"
+              uf2conv "$HEX_FILE" -c -f 0xADA52840 -o opensk_promicro_106.uf2
+            elif [ -n "$BIN_FILE" ]; then
+              echo "Converting BIN: $BIN_FILE"
+              uf2conv "$BIN_FILE" -c -f 0xADA52840 -b 0x26000 -o opensk_promicro_106.uf2
             fi
           fi
+          ls -la *.uf2 || find . -name "*.uf2"
 
       - name: Upload UF2 artifact
         uses: actions/upload-artifact@v4
