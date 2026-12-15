@@ -31,7 +31,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi libssl-dev pkg-config libudev-dev
           pip install --upgrade pip
-          pip install uv intelhex colorama tqdm cryptography hidapi uf2utils
+          pip install uv intelhex colorama tqdm cryptography hidapi
           rustup target add thumbv7em-none-eabi
 
       - name: Set Button to Pin 106 (P1_06) and LED to P0_15
@@ -43,35 +43,62 @@ jobs:
         run: |
           FLASH_SCRIPT=$(find . -maxdepth 3 -name "flash.sh" | head -n 1)
           chmod +x "$FLASH_SCRIPT"
-          # Запускаємо збірку (вона скомпілює прошивку і зупиниться на пошуку USB)
           "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || true
-          # Підміняємо локальний nrfdfu у wasefire на заглушку і повторюємо фіналізацію
           WASEFIRE_BIN="third_party/wasefire/.root/bin"
           if [ -d "$WASEFIRE_BIN" ]; then
             printf '#!/bin/sh\necho "Skip flashing: $@"\nexit 0\n' > "$WASEFIRE_BIN/nrfdfu"
             chmod +x "$WASEFIRE_BIN/nrfdfu"
             "$FLASH_SCRIPT" nrf52840_mdk_usb_dongle || true
           fi
-          echo "=== BUILT FILES ==="
-          find . -maxdepth 6 \( -name "*.hex" -o -name "*.bin" -o -name "*.uf2" \)
+          echo "=== BUILT TARGET FILES ==="
+          find . -not -path '*/third_party/*' -not -path '*/.*' \( -name "*.hex" -o -name "*.bin" -o -name "*.uf2" -o -name "*.elf" \)
 
       - name: Convert to UF2
         run: |
-          if ! find . -name "*.uf2" | grep -q .; then
-            HEX_FILE=$(find . -name "*.hex" | head -n 1)
-            BIN_FILE=$(find . -name "*.bin" | head -n 1)
-            if [ -n "$HEX_FILE" ]; then
-              echo "Converting HEX: $HEX_FILE"
-              uf2conv "$HEX_FILE" -c -f 0xADA52840 -o opensk_promicro_106.uf2
-            elif [ -n "$BIN_FILE" ]; then
-              echo "Converting BIN: $BIN_FILE"
-              uf2conv "$BIN_FILE" -c -f 0xADA52840 -b 0x26000 -o opensk_promicro_106.uf2
-            fi
-          fi
-          ls -la *.uf2 || find . -name "*.uf2"
+          python3 - << 'EOF'
+          import glob, os, struct
+          from intelhex import IntelHex
+
+          UF2_MAGIC_START0 = 0x0A324655
+          UF2_MAGIC_START1 = 0x9E5D5157
+          UF2_MAGIC_END    = 0x0AB16F30
+          FAMILY_ID        = 0xADA52840  # nRF52840
+
+          def bin_to_uf2(data, start_addr, out_path):
+              blocks = (len(data) + 255) // 256
+              with open(out_path, "wb") as f:
+                  for b in range(blocks):
+                      chunk = data[b*256:(b+1)*256].ljust(256, b'\x00')
+                      hdr = struct.pack("<IIIIIIII",
+                          UF2_MAGIC_START0, UF2_MAGIC_START1, 0x00002000,
+                          start_addr + b*256, 256, b, blocks, FAMILY_ID)
+                      f.write(hdr + chunk.ljust(476, b'\x00') + struct.pack("<I", UF2_MAGIC_END))
+
+          files = [f for f in glob.glob("**/*.hex", recursive=True) + glob.glob("**/*.bin", recursive=True)
+                   if "third_party" not in f and "target" in f]
+          print("Candidate files:", files)
+          hex_files = [f for f in files if f.endswith(".hex")]
+          bin_files = [f for f in files if f.endswith(".bin")]
+
+          if hex_files:
+              ih = IntelHex(hex_files[0])
+              start = ih.minaddr()
+              data = ih.tobinarray(start=start).tobytes()
+              print(f"Packing HEX {hex_files[0]} at 0x{start:X}")
+              bin_to_uf2(data, start, "opensk_promicro_106.uf2")
+          elif bin_files:
+              bin_files.sort(key=os.path.getsize, reverse=True)
+              with open(bin_files[0], "rb") as bf:
+                  data = bf.read()
+              print(f"Packing BIN {bin_files[0]} at 0x26000")
+              bin_to_uf2(data, 0x26000, "opensk_promicro_106.uf2")
+          else:
+              raise RuntimeError("No firmware binary found in target/")
+          EOF
+          ls -la opensk_promicro_106.uf2
 
       - name: Upload UF2 artifact
         uses: actions/upload-artifact@v4
         with:
           name: opensk-promicro-106
-          path: "**/*.uf2"
+          path: "opensk_promicro_106.uf2"
